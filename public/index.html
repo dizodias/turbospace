@@ -4,7 +4,27 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0" />
+  <meta name="turbospace-token" content="__TURBOSPACE_TOKEN__" />
   <title>TurboSpace</title>
+  <script>
+    // Envia o token desta sessão em toda chamada à API local.
+    // Sem ele o servidor recusa o pedido (protege contra sites de fora).
+    (function () {
+      const token = document.querySelector('meta[name="turbospace-token"]').content;
+      window.turboApiToken = token;
+      const nativeFetch = window.fetch.bind(window);
+      window.fetch = function (input, init) {
+        const target = typeof input === 'string' ? input : input && input.url;
+        const parsed = new URL(target, window.location.href);
+        if (parsed.origin === window.location.origin && parsed.pathname.startsWith('/api/')) {
+          const headers = new Headers((init && init.headers) || (input instanceof Request ? input.headers : undefined));
+          headers.set('X-TurboSpace-Token', token);
+          return nativeFetch(input, { ...(init || {}), headers });
+        }
+        return nativeFetch(input, init);
+      };
+    })();
+  </script>
   <script src="/vendor/tailwind.js"></script>
   <script src="/i18n.js"></script>
   <script>
@@ -2402,7 +2422,7 @@
     }
 
     function connectSse() {
-      const es = new EventSource('/api/events');
+      const es = new EventSource('/api/events?token=' + encodeURIComponent(window.turboApiToken));
       es.addEventListener('log', (ev) => {
         try { appendLog(JSON.parse(ev.data).line); } catch { /* ignore */ }
       });
