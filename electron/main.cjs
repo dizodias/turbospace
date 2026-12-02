@@ -53,7 +53,7 @@ function stopServer() {
 
 function pingServer() {
   return new Promise((resolve) => {
-    const req = http.get(`${BASE_URL}/api/status`, { timeout: 1500 }, (res) => {
+    const req = http.get(`${BASE_URL}/api/ping`, { timeout: 1500 }, (res) => {
       res.resume();
       resolve(res.statusCode === 200);
     });

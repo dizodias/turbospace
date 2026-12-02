@@ -109,7 +109,7 @@
 
   function listenProgress() {
     try {
-      const es = new EventSource('/api/events');
+      const es = new EventSource('/api/events?token=' + encodeURIComponent(window.turboApiToken));
       es.addEventListener('xray-progress', (ev) => {
         try {
           X.progress = JSON.parse(ev.data);
