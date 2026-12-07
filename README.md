@@ -1,5 +1,8 @@
 # TurboSpace
 
+[![CI](https://github.com/dizodias/turbospace/actions/workflows/ci.yml/badge.svg)](https://github.com/dizodias/turbospace/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 > Desktop cleaner for **Windows** and **macOS** — temp files, caches, Docker, Gradle/Android, npm/pip, and more.
 
 **Author:** [Dizodias Digital Engineering](https://dizodias.com)
@@ -110,6 +113,15 @@ TurboSpace/
 | `npm run server` | HTTP server only |
 | `npm run dist` / `dist:win` | Windows portable exe |
 | `npm run dist:mac` | macOS DMG + ZIP |
+| `npm test` | Unit tests (Node test runner) |
+
+## Tests
+
+The cleaning engine is covered by unit tests that run against throwaway temp folders, so they never touch real files: size measurement, folder emptying that keeps the folder itself, removal reporting and byte formatting. CI runs them on **Windows, macOS and Linux** on every push.
+
+```bash
+npm test
+```
 
 ## License
 

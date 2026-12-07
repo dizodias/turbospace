@@ -1,5 +1,8 @@
 # TurboSpace
 
+[![CI](https://github.com/dizodias/turbospace/actions/workflows/ci.yml/badge.svg)](https://github.com/dizodias/turbospace/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 > Limpador para **Windows** e **macOS** — temporários, caches, Docker, Gradle/Android, npm/pip e mais.
 
 **Autoria:** [Dizodias Digital Engineering](https://dizodias.com)
@@ -110,6 +113,15 @@ TurboSpace/
 | `npm run server` | Somente servidor HTTP |
 | `npm run dist` / `dist:win` | Executável portátil Windows |
 | `npm run dist:mac` | DMG + ZIP macOS |
+| `npm test` | Testes unitários (Node test runner) |
+
+## Testes
+
+O motor de limpeza tem testes unitários que rodam em pastas temporárias descartáveis, sem tocar em arquivos reais: medição de tamanho, esvaziamento de pasta mantendo a própria pasta, relatório de remoção e formatação de bytes. O CI roda os testes em **Windows, macOS e Linux** a cada push.
+
+```bash
+npm test
+```
 
 ## Licença
 
