@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import http from 'node:http';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -42,6 +43,16 @@ import { runDismCleanup, systemTips } from './cleaners/xray/tips.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const PORT = Number(process.env.PORT || 3860);
+
+/**
+ * Token gerado a cada início. Só a página servida por este servidor o recebe
+ * (injetado no index.html), então um site de fora não consegue chamar a API.
+ */
+const API_TOKEN = crypto.randomBytes(32).toString('hex');
+const TOKEN_HEADER = 'x-turbospace-token';
+const TOKEN_PLACEHOLDER = '__TURBOSPACE_TOKEN__';
+const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
+const ALLOWED_ORIGINS = new Set([`http://127.0.0.1:${PORT}`, `http://localhost:${PORT}`]);
 
 /** @type {Awaited<ReturnType<typeof getSystemInfo>> | null} */
 let cachedSystemInfo = null;
@@ -124,6 +135,48 @@ function logLine(line, stream = 'stdout') {
   console.log(text);
 }
 
+function tokenMatches(candidate) {
+  if (typeof candidate !== 'string' || candidate.length !== API_TOKEN.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(candidate), Buffer.from(API_TOKEN));
+}
+
+/**
+ * Barra pedidos que não vêm da própria interface do TurboSpace.
+ * - Host diferente de 127.0.0.1/localhost na porta do app: bloqueia DNS rebinding.
+ * - Origin de outro site: bloqueia CSRF vindo de páginas abertas no navegador.
+ * - Rotas /api/ (menos /api/ping) exigem o token no cabeçalho
+ *   (ou em ?token= só no EventSource de /api/events, que não aceita cabeçalho).
+ * - POST exige Content-Type application/json, para não aceitar text/plain sem preflight.
+ * @returns {{ status: number, error: string } | null}
+ */
+function checkRequest(req, url) {
+  const host = String(req.headers.host || '').toLowerCase();
+  if (!ALLOWED_HOSTS.has(host)) return { status: 403, error: 'Host não permitido' };
+
+  const origin = req.headers.origin;
+  if (origin !== undefined && !ALLOWED_ORIGINS.has(String(origin).toLowerCase())) {
+    return { status: 403, error: 'Origem não permitida' };
+  }
+
+  if (!url.pathname.startsWith('/api/')) return null;
+  if (req.method === 'GET' && url.pathname === '/api/ping') return null;
+
+  const headerToken = req.headers[TOKEN_HEADER];
+  const queryToken =
+    req.method === 'GET' && url.pathname === '/api/events' ? url.searchParams.get('token') : null;
+  if (!tokenMatches(headerToken) && !tokenMatches(queryToken)) {
+    return { status: 401, error: 'Token ausente ou inválido' };
+  }
+
+  if (req.method === 'POST') {
+    const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (type !== 'application/json') {
+      return { status: 415, error: 'Use Content-Type application/json' };
+    }
+  }
+  return null;
+}
+
 async function readBody(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -139,7 +192,7 @@ function openBrowser(url) {
 
 function probeExistingInstance(baseUrl) {
   return new Promise((resolve) => {
-    const req = http.get(`${baseUrl}/api/status`, { timeout: 2000 }, (res) => {
+    const req = http.get(`${baseUrl}/api/ping`, { timeout: 2000 }, (res) => {
       let data = '';
       res.on('data', (chunk) => {
         data += chunk;
@@ -147,7 +200,7 @@ function probeExistingInstance(baseUrl) {
       res.on('end', () => {
         try {
           const json = JSON.parse(data);
-          resolve(Boolean(json?.ok && typeof json.port === 'number'));
+          resolve(Boolean(json?.ok && json.app === 'turbospace' && typeof json.port === 'number'));
         } catch {
           resolve(false);
         }
@@ -244,8 +297,21 @@ async function runClean({ targets, desktopPaths, staleFiles, staleRepos }) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
 
+  const denied = checkRequest(req, url);
+  if (denied) {
+    res.writeHead(denied.status, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ ok: false, error: denied.error }));
+    return;
+  }
+
   if (req.method === 'OPTIONS') {
     res.writeHead(204).end();
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/ping') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ ok: true, app: 'turbospace', port: PORT }));
     return;
   }
 
@@ -664,8 +730,11 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   try {
-    const data = await fsp.readFile(filePath);
+    let data = await fsp.readFile(filePath);
     const ext = path.extname(filePath).toLowerCase();
+    if (filePath === path.join(PUBLIC_DIR, 'index.html')) {
+      data = Buffer.from(data.toString('utf8').replace(TOKEN_PLACEHOLDER, API_TOKEN), 'utf8');
+    }
     res.writeHead(200, {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Cache-Control': 'no-store',
